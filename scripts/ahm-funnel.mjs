@@ -103,7 +103,7 @@ for (const ym of MONTHS) {
     for (const id of T.cos) {
       const c = byId.get(String(id)); const k = fn(c);
       m[k] ||= { worked: 0, picked: 0, right: 0 };
-      m[k].worked++; if (c?.picked) m[k].picked++; if (c?.right) m[k].right++;
+      m[k].worked++; if (c?.kpi?.picked ?? c?.picked) m[k].picked++; if (c?.kpi?.right ?? c?.right) m[k].right++;
     }
     const keys = Object.keys(m).sort(order);
     const tw = T.cos.length, tp = keys.reduce((s, k) => s + m[k].picked, 0);
@@ -114,7 +114,7 @@ for (const ym of MONTHS) {
     out.push(`| Rep | ${keys.join(" | ")} |`, `|---|${keys.map(() => "---:").join("|")}|`);
     for (const p of people) {
       const pm = {}; let n = 0;
-      for (const id of p.cos || []) { const c = byId.get(String(id)); if (!c?.picked) continue; const k = fn(c); pm[k] = (pm[k] || 0) + 1; n++; }
+      for (const id of p.cos || []) { const c = byId.get(String(id)); if (!(c?.kpi?.picked ?? c?.picked)) continue; const k = fn(c); pm[k] = (pm[k] || 0) + 1; n++; }
       out.push(`| ${first(p.owner)} (${n} picked) | ${keys.map((k) => (pm[k] ? `${pm[k]} · ${pct(pm[k], n)}` : "—")).join(" | ")} |`);
     }
     out.push(``);
