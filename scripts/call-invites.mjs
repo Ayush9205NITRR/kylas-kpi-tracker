@@ -107,7 +107,7 @@ export function bodyOf(c, when, ownerEmail) {
 const todayIst = (now) => new Date(now.getTime() + IST * 60000).toISOString().slice(0, 10);
 
 export async function run({ env = {}, log = () => {}, store, kylas = null, apply = true, now = new Date(),
-                            connect, max = Number(env.CALL_INVITE_MAX || 200) } = {}) {
+                            connect, max = Number(env.CALL_INVITE_MAX || 200), onlyOwners = null, since: sinceOverride = null } = {}) {
   if (String(env.CALENDAR_INVITES ?? "1") === "0") return { skipped: "CALENDAR_INVITES is 0" };
   if (!store) throw new Error("call-invites needs the Worker's store");
   const user = env.MAIL_SMTP_USER, pass = env.MAIL_SMTP_PASS;
@@ -124,9 +124,13 @@ export async function run({ env = {}, log = () => {}, store, kylas = null, apply
   if (!writeMap.nextCall) return { skipped: "this Kylas account has no call-back field" };
 
   const started = now.toISOString();
-  const since = (await store.get(SINCE_KEY)) || FIRST_SINCE;
+  const since = sinceOverride || (await store.get(SINCE_KEY)) || FIRST_SINCE;
   const changed = await kylas.contactsChangedSince(since);
-  const contacts = Array.isArray(changed) ? changed : changed?.contacts || [];
+  /* onlyOwners: a one-off run for named owners (scripts/invite-now.mjs). It
+     never moves the watermark, so the hourly job is unaffected. */
+  const ownerSet = onlyOwners ? new Set(onlyOwners.map(String)) : null;
+  const contacts = (Array.isArray(changed) ? changed : changed?.contacts || [])
+    .filter((c) => !ownerSet || ownerSet.has(String(c.ownerId ?? c.owner?.id ?? "")));
   const users = (await kylas.users(contacts.map((c) => c.ownerId)).catch(() => ({ users: [] }))).users || [];
   const emailOf = new Map(users.map((u) => [String(u.id), u.email]));
   const today = todayIst(now);
@@ -185,7 +189,7 @@ export async function run({ env = {}, log = () => {}, store, kylas = null, apply
     }
   }
   /* The watermark moves only when nothing failed, so a failed invite is tried again next hour. */
-  if (!out.failed && !out.capped) await store.put(SINCE_KEY, new Date(Date.parse(started) - 120_000).toISOString(), { ttlSeconds: 400 * 86400 });
+  if (!out.failed && !out.capped && !ownerSet && !sinceOverride) await store.put(SINCE_KEY, new Date(Date.parse(started) - 120_000).toISOString(), { ttlSeconds: 400 * 86400 });
   log(`call invites: ${out.looked} changed since ${since} · ${out.sent} new · ${out.moved} moved · ` +
       `${out.cancelled} cancelled · ${out.unchanged} unchanged${out.failed ? ` · ${out.failed} FAILED` : ""}`);
   return out;
