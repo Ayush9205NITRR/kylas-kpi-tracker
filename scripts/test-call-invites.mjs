@@ -133,6 +133,38 @@ const r6 = await run({ env: { ...env, CALENDAR_INVITES: "0" }, store: kv, kylas,
 ok("CALENDAR_INVITES = 0 sends nothing", !!r6.skipped);
 ok("a date with no time reads as 9:00 AM, as the old mails did", whenOf("2026-11-09", "").label === "Nov 09, 2026 at 9:00 AM IST");
 
+console.log("\n7. two runs at once send each invite once (2026-12-03: every invite arrived twice)");
+{
+  const st = new Map();
+  const kv2 = { get: async (k) => st.get(k) ?? null, put: async (k, v) => { st.set(k, v); }, delete: async (k) => { st.delete(k); } };
+  contacts = [contact(7001, "2026-11-05T03:30:00.000Z", { id: 7001 }), contact(7002, "2026-11-06T03:30:00.000Z", { id: 7002 })];
+  const before = mails.length;
+  const [a, b] = await Promise.all([run({ env, store: kv2, kylas, connect, now: NOW }), run({ env, store: kv2, kylas, connect, now: NOW })]);
+  ok("two invites sent in total, not four", mails.length - before === 2, `${mails.length - before} sent · ${JSON.stringify([a.skipped || a.sent, b.skipped || b.sent])}`);
+  ok("one of the two runs stood aside", [a, b].some((r) => r.skipped === "another run in progress"));
+  ok("the lock is released after the run", !st.get("call-invites:lock"));
+
+  console.log("\n8. a live lock stops a run; an expired one does not");
+  st.set("call-invites:lock", JSON.stringify({ id: "other", until: Date.now() + 60_000 }));
+  const held = await run({ env, store: kv2, kylas, connect, now: NOW });
+  ok("skipped while another run holds the lock", held.skipped === "another run in progress");
+  st.set("call-invites:lock", JSON.stringify({ id: "dead", until: Date.now() - 1 }));
+  const stale = await run({ env, store: kv2, kylas, connect, now: NOW });
+  ok("an expired lock is taken over", !stale.skipped, JSON.stringify(stale));
+
+  console.log("\n9. a failed send is rolled back and retried next run");
+  const st3 = new Map();
+  const kv3 = { get: async (k) => st3.get(k) ?? null, put: async (k, v) => { st3.set(k, v); }, delete: async (k) => { st3.delete(k); } };
+  contacts = [contact(7003, "2026-11-07T03:30:00.000Z", { id: 7003 })];
+  const broken = async () => { throw new Error("smtp down"); };
+  const f = await run({ env, store: kv3, kylas, connect: broken, now: NOW });
+  ok("the failure is counted", f.failed === 1, JSON.stringify(f));
+  ok("nothing is remembered as sent", !st3.get("call-invite:7003"));
+  const n0 = mails.length;
+  const g = await run({ env, store: kv3, kylas, connect, now: NOW });
+  ok("the next run sends it", g.sent === 1 && mails.length - n0 === 1, JSON.stringify(g));
+}
+
 srv.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

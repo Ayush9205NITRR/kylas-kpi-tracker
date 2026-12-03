@@ -34,6 +34,8 @@ import { sendMail } from "./smtp.mjs";
 export const FIRST_SINCE = "2026-10-31T17:31:00.000Z";
 const SINCE_KEY = "call-invites:since";
 const SENT_KEY = (id) => `call-invite:${id}`;
+const LOCK_KEY = "call-invites:lock";
+const LOCK_MS = 20 * 60 * 1000;
 const IST = 330;
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -115,6 +117,22 @@ export async function run({ env = {}, log = () => {}, store, kylas = null, apply
   kylas ||= createClient(env.KYLAS_KEY, { log: () => {}, ...(env.KYLAS_BASE ? { base: env.KYLAS_BASE } : {}) });
   const cc = String(env.CALL_INVITE_CC ?? "ayush@enout.in").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   const organizer = (user || "automations@enout.in").toLowerCase();
+  /* ONE RUN AT A TIME (2026-12-03: every invite arrived twice). Both the
+     nightly sync and the hourly fast sync call this; when they overlapped,
+     both read "not sent" for the same contact and both sent. A lock with a
+     TTL, so a run that dies cannot hold it for ever. */
+  const runId = `${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`;
+  const held = JSON.parse((await store.get(LOCK_KEY)) || "null");
+  if (held && held.until > Date.now()) return { skipped: "another run in progress" };
+  await store.put(LOCK_KEY, JSON.stringify({ id: runId, until: Date.now() + LOCK_MS }), { ttlSeconds: LOCK_MS / 1000 });
+  const mine = JSON.parse((await store.get(LOCK_KEY)) || "null");
+  if (mine?.id !== runId) return { skipped: "another run in progress" };
+  try { return await runLocked(); }
+  finally {
+    const cur = JSON.parse((await store.get(LOCK_KEY)) || "null");
+    if (cur?.id === runId) await (store.delete ? store.delete(LOCK_KEY) : store.put(LOCK_KEY, "null", { ttlSeconds: 1 }));
+  }
+  async function runLocked() {
 
   /* which custom field is the call-back on this account — the same resolver the save uses */
   const list = await kylas.raw("GET", "/v1/entities/contact/fields?entityType=contact&custom-only=false&sort=createdAt,asc&page=0&size=200");
@@ -178,12 +196,16 @@ export async function run({ env = {}, log = () => {}, store, kylas = null, apply
     const ics = buildInvite({ id: c.kid, seq, name: c.pocName, company: c.company, when, organizer,
       attendees: to, description: text, now });
     const subject = `Call Scheduled: ${c.pocName}${c.company ? ` (${c.company})` : ""} — ${when.label}`;
+    /* Claimed BEFORE the send, so a run that slips past the lock sees it as
+       unchanged; rolled back if the send fails, so the next hour retries. */
+    await store.put(key, JSON.stringify({ sig, seq, date: c.nextCallDate, time: c.nextCallTime, to }), { ttlSeconds: 400 * 86400 });
     try {
       if (apply) await send({ to, subject, text, ics });
-      await store.put(key, JSON.stringify({ sig, seq, date: c.nextCallDate, time: c.nextCallTime, to }), { ttlSeconds: 400 * 86400 });
       was ? out.moved++ : out.sent++;
       if (out.examples.length < 5) out.examples.push(`${c.pocName} (${c.company}) — ${when.label} → ${to.join(", ")}`);
     } catch (e) {
+      await (was ? store.put(key, JSON.stringify(was), { ttlSeconds: 400 * 86400 })
+        : store.delete ? store.delete(key) : store.put(key, "null", { ttlSeconds: 1 }));
       out.failed++;
       log(`! call invite for ${c.kid}: ${String(e.message).replace(pass || "\0", "***").slice(0, 160)}`);
     }
@@ -193,6 +215,7 @@ export async function run({ env = {}, log = () => {}, store, kylas = null, apply
   log(`call invites: ${out.looked} changed since ${since} · ${out.sent} new · ${out.moved} moved · ` +
       `${out.cancelled} cancelled · ${out.unchanged} unchanged${out.failed ? ` · ${out.failed} FAILED` : ""}`);
   return out;
+  }
 
   async function send({ to, subject, text, ics }) {
     await sendMail({ host: env.MAIL_SMTP_HOST || "smtp.gmail.com", port: Number(env.MAIL_SMTP_PORT) || 465,
