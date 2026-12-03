@@ -65,3 +65,4 @@ for (const j of jobs) {
   }
 }
 console.log(`\nWritten: ${ok} · failed: ${failed.length}${failed.length ? `\n  ${failed.slice(0, 10).join("\n  ")}` : ""}`);
+console.log("Then press Sync now in the console: it reads a copy of the base, and this wrote to Airtable directly.");

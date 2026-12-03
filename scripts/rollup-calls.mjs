@@ -195,6 +195,7 @@ export async function run({ env = {}, log = () => {}, apply = false,
                 (APPLY ? `, ${wrote} written, ${deleted} raw row(s) deleted` : ""));
     if (!APPLY) log("Nothing was changed. Re-run with --apply.");
     else log(`Call Log is now ${rows.length - deleted} row(s).`);
+    if (APPLY) log("Then press Sync now in the console: it reads a copy of the base, and this wrote to Airtable directly.");
   }
 
   /* ── DOES THE WINDOW ACTUALLY FIT? ──────────────────────────────────────
