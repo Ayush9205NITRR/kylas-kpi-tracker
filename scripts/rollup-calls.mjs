@@ -34,6 +34,7 @@
  * Totals are written ABSOLUTE, never incremented — an increment would double
  * the day every time the script was re-run over rows it had not yet deleted.
  */
+import { writeFileSync, readFileSync } from "node:fs";
 import { createAirtable } from "./airtable.mjs";
 import { dayOf, today as todayIn, tzMinOf } from "./day.mjs";
 
@@ -137,8 +138,36 @@ export async function run({ env = {}, log = () => {}, apply = false,
       continue;
     }
 
-    /* WRITE FIRST. */
-    const done = await at.upsertMany("Call Rollup", "Key", out);
+    /* WRITE FIRST — unless the base is full (2026-12-03: every live save was
+       taking the room the previous day had freed, so the next day's totals
+       could never be written). Then the day's raw rows go to an undo file on
+       disk, are deleted to make room, and the totals are written into it,
+       retried while live saves compete for the same space. */
+    let done;
+    try { done = await at.upsertMany("Call Rollup", "Key", out); }
+    catch (e) {
+      if (!/TOO_MANY_RECORDS/.test(String(e.message))) throw e;
+      const file = `rollup-undo-${d}-${Date.now()}.json`;
+      writeFileSync(file, JSON.stringify(byDay.get(d).map((r) => ({ id: r.id, fields: r.fields })), null, 1));
+      log(`  ${d}: base full — raw rows saved to ${file}, deleting them first to make room`);
+      await at.remove("Call Log", byDay.get(d).map((r) => r.id));
+      deleted += byDay.get(d).length;
+      for (let i = 0; i < 8 && !done; i++) {
+        try { done = await at.upsertMany("Call Rollup", "Key", out); }
+        catch (e2) {
+          if (!/TOO_MANY_RECORDS/.test(String(e2.message))) throw e2;
+          await new Promise((r) => setTimeout(r, 1500));
+        }
+      }
+      if (!done) {
+        log(`\n! ${d}: totals could not be written even after freeing its rows. ` +
+            `Its calls are in ${file} — re-insert with: node --env-file=.env.local scripts/rollup-calls.mjs --restore ${file}`);
+        break;
+      }
+      wrote += done.length;
+      log(`  ${d}: ${byDay.get(d).length} row(s) -> ${out.length} aggregate(s) (deleted first)`);
+      continue;
+    }
     if (done.length !== out.length) {
       log(`\n! ${d}: wrote ${done.length} of ${out.length} aggregates. ` +
                     `NOT deleting the raw rows for this day — re-run once the base is healthy.`);
@@ -209,6 +238,14 @@ const isMain = (() => {
 if (isMain) {
   const argv = process.argv;
   const a = (n) => { const i = argv.indexOf(`--${n}`); return i > -1 ? argv[i + 1] : undefined; };
+  if (a("restore")) {
+    /* Puts back a day whose raw rows were deleted first but whose totals never landed. */
+    const at = createAirtable(process.env.AIRTABLE_PAT, process.env.AIRTABLE_BASE || "appEwJu0bleHh9b8t", { log: () => {} });
+    const rows = JSON.parse(readFileSync(a("restore"), "utf8")).map((r) => ({ fields: r.fields }));
+    const made = await at.create("Call Log", rows);
+    console.log(`restored ${made.length ?? rows.length} row(s) from ${a("restore")}`);
+    process.exit(0);
+  }
   try {
     await run({ env: process.env, log: (...x) => console.log(...x),
                 apply: argv.includes("--apply"),
