@@ -208,7 +208,12 @@ const calendar = async (env, log) => {
 };
 const JOBS = {
   sync: async (env, log) => {
-    const out = await (await import("../scripts/sync-kylas.mjs")).run({ env, log, apply: true });
+    /* The invites never wait on the sync's fate (2026-12-08: with the base
+       full, every sync threw at its first Airtable write and the calendar
+       step after it never ran — nobody got a call-back invite). */
+    let out;
+    try { out = await (await import("../scripts/sync-kylas.mjs")).run({ env, log, apply: true }); }
+    catch (e) { return { error: String(e.message).slice(0, 200), calendar: await calendar(env, log) }; }
     return { ...out, after: await (await handlers(env, log)).maintain({ rebuild: true }), calendar: await calendar(env, log) };
   },
   /* HOURLY, AND CONTACTS ONLY. A stage changed straight in Kylas becomes a
@@ -217,8 +222,9 @@ const JOBS = {
      showed up tomorrow. Contacts are incremental, so this is a couple of
      requests in a quiet hour; the company crawl is not, and stays nightly. */
   syncFast: async (env, log) => {
-    const out = await (await import("../scripts/sync-kylas.mjs")).run({
-      env, log, apply: true, only: "contacts" });
+    let out;
+    try { out = await (await import("../scripts/sync-kylas.mjs")).run({ env, log, apply: true, only: "contacts" }); }
+    catch (e) { return { error: String(e.message).slice(0, 200), calendar: await calendar(env, log) }; }
     /* NOT a rebuild (2026-11-03): marking Contacts stale every hour rewrote all
        ~37k rows into D1 every hour — ~100M rows written a month, $51 on the
        October invoice. The contacts the sync changed reach the copy through
