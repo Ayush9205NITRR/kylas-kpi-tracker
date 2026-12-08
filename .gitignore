@@ -45,3 +45,6 @@ db/cutover-*.json
 db/d1-import.sql
 prune-undo-*.json
 compact-undo-*.json
+
+# Airtable row backups (contain recording links) — local only
+backups/
