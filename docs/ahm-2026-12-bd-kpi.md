@@ -172,3 +172,114 @@ These are stage moves logged in each month, from the Stage Transitions table. Th
 | Muskan | Volume back to 30+ a day; target 60 calls per Right POC |
 | Gurnoor | List audit, then connect back above 45% |
 | Akash, Hammad | Ramp: 10 and 5 Right POC respectively by 20 Dec |
+
+---
+
+# Funnel drops — where companies are lost
+
+Source: `scripts/ahm-funnel.mjs`, run 1 Dec 2026, using console definitions. **November excludes Akash and Hammad.**
+
+| Step | Oct | Nov | Lost (Oct / Nov) |
+|---|---:|---:|---:|
+| Worked | 950 | 1,064 | |
+| Picked | 790 (83%) | 794 (75%) | 160 / 270 |
+| Right POC | 88 (11% of picked) | 73 (9% of picked) | **702 / 721** |
+
+**The biggest drop is Picked → Right POC.** About 9 in 10 companies that answer the phone never reach Right POC.
+
+## Drop 1 · Worked → Picked (stage where they are stuck)
+
+| Stage | Oct | Nov |
+|---|---:|---:|
+| CNC-1 | 116 (34%) | 154 (33%) |
+| CNC-2 | 103 (31%) | 146 (31%) |
+| CNC-3 | 55 (16%) | 77 (16%) |
+| Followup-CNC | 55 (16%) | 70 (15%) |
+| Yet to be mined | 8 | 23 |
+
+## Drop 2 · Picked → Right POC (stage where they are stuck)
+
+| Stage | Oct | Nov | Group |
+|---|---:|---:|---|
+| Not Interested | 106 (15%) | **117 (16%)** | Rejected |
+| Connect Later | **108 (16%)** | 101 (13%) | Parked |
+| Follow-up 1 / 2 / 3 | 123 (18%) | 114 (16%) | Parked |
+| MQL | 48 (7%) | 79 (10%) | Interest, no qualifier |
+| Activation | 45 (7%) | 78 (10%) | Interest, no qualifier |
+| Org changed + Wrong POC + NDM + Invalid | **201 (29%)** | **217 (29%)** | **Wrong person** |
+| Offsite delayed / done / closing loops | 53 | 47 | Timing |
+
+**The read:**
+- **The wrong person (29%) is the largest group.** That is a contact-data problem, not a pitch problem.
+- **Parked conversations** (Connect Later plus Follow-up) are the next 29%.
+- **MQL and Activation** are companies that showed interest, but the rep never asked for budget, timeline or pax. These rose from 93 in October to 157 in November.
+
+## By rep: the biggest stall at each step (November)
+
+| Rep | W→P | P→RPOC | Stuck most at Drop 1 | Stuck most at Drop 2 |
+|---|---:|---:|---|---|
+| Gurnoor | 59% | **0%** | CNC-2 (62) | Not Interested (33) |
+| Mayra | 75% | **21%** | Followup-CNC (39) | Follow-up 1 (34) |
+| Sejal | 86% | 13% | CNC-1 (17) | **Activation (53)** |
+| Arshdeep | 82% | **3%** | CNC-1 (21) | MQL (18) |
+| Aditi | 67% | 11% | CNC-1 (45) | Connect Later (29) |
+| Anjali | 90% | 10% | CNC-3 (15) | Wrong POC (20) |
+| Muskan | 69% | **3%** | CNC-3 (19) | Connect Later (16) |
+
+## What kind of accounts were picked — Company Score
+
+| Slab | Oct picked (share) | Oct RPOC % of picked | Nov picked (share) | Nov RPOC % of picked |
+|---|---:|---:|---:|---:|
+| Top · 18–70 | 269 (34%) | **26%** | 295 (35%) | **21%** |
+| High · 10–17 | 195 (24%) | 17% | 224 (26%) | 14% |
+| Mid · 4–9 | 163 (20%) | 17% | 170 (20%) | 18% |
+| Low · 1–3 | 173 (22%) | 10% | 161 (19%) | 11% |
+
+**The score works.**
+- A Top account converts picked → Right POC at about twice the rate of a Low one: 21–26% against 10–11%.
+- Yet about 4 in 10 picked accounts are Mid or Low.
+
+**Share of each rep's picked accounts that were Top or High score:**
+
+| Rep | Oct | Nov |
+|---|---:|---:|
+| Sejal | 68% | 64% |
+| Muskan | 64% | 69% |
+| Aditi | 62% | 59% |
+| Anjali | 64% | 57% |
+| Mayra | 49% | 66% |
+| Gurnoor | 60% | 53% |
+| Arshdeep | 50% | 62% |
+
+- **Arshdeep:** 37% of his October picked accounts were Low score.
+- **Gurnoor:** 27% of her November picked accounts were Low score.
+
+## What kind of accounts were picked — employee size
+
+| Size | Oct picked (share) | Oct RPOC % | Nov picked (share) | Nov RPOC % |
+|---|---:|---:|---:|---:|
+| 1–10 | 25 (3%) | 12% | 27 (3%) | 4% |
+| 11–50 | 63 (8%) | 22% | 58 (7%) | 19% |
+| **51–200** | 158 (20%) | **23%** | 184 (22%) | **22%** |
+| 201–500 | 185 (23%) | 18% | 213 (25%) | 17% |
+| 501–1000 | 94 (12%) | 17% | 100 (12%) | 16% |
+| 1001–5000 | 128 (16%) | 20% | 128 (15%) | 16% |
+| 5001–10000 | 20 (3%) | **0%** | 29 (3%) | **3%** |
+| 10000+ | 64 (8%) | 9% | 59 (7%) | 8% |
+
+**The sweet spot is 51–5,000 employees,** at 16–23% picked → Right POC.
+- **5,000+ employees and 1–10 employees** convert at 0–9%.
+- They still took **11% of the accounts picked in November** (115 of 1,052).
+- **Gurnoor:** 18% of her November picked accounts were 5,000+ employees, and 4% had 1–10.
+- **Aditi:** 13% of hers were 5,000+.
+
+*The bucket tables use each account's picked and Right POC flags (ever reached). That is why their totals (800 / 850) differ slightly from the monthly ladder.*
+
+## Updated December priorities (adds to section C)
+
+1. **Re-target the list.**
+   - Top and High score accounts with 51–5,000 employees convert about 2× better.
+   - Take accounts with 5,000+ or 1–10 employees out of the December calling lists.
+2. **Find the decision maker before dialling.** 29% of picked companies are lost to the wrong person. A LinkedIn check of the POC before the call is the fix.
+3. **Ask for budget, timeline and pax on every conversation where the prospect shows interest.** The 157 MQL and Activation companies from November are the first December re-call list.
+4. **Clear the parked list.** The 101 Connect Later and 114 Follow-up companies each get a dated next call.
